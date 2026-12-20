@@ -1,0 +1,66 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-page font-sans text-[15px] leading-relaxed text-neutral-800 antialiased;
+  }
+  h1, h2, h3, h4 {
+    @apply tracking-tight text-neutral-900;
+  }
+  :focus-visible {
+    outline: 3px solid #0d9488;
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  .grid > * {
+    min-width: 0;
+  }
+  time, .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    @apply bg-accent-100 text-accent-900;
+  }
+}
+
+@layer components {
+  .input {
+    @apply block min-h-[44px] w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-base text-neutral-900 shadow-sm transition placeholder:text-neutral-400 hover:border-neutral-400 focus:border-accent-500 focus:outline-none focus:ring-4 focus:ring-accent-500/15 disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-500 md:min-h-[40px] md:text-sm;
+  }
+  textarea.input {
+    @apply min-h-0 leading-relaxed;
+  }
+  .label {
+    @apply mb-1.5 block text-[13px] font-medium text-neutral-700;
+  }
+  .mono {
+    @apply font-mono text-[0.8em] tracking-tight;
+    font-variant-numeric: tabular-nums;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-neutral-500;
+  }
+  .check {
+    @apply h-[18px] w-[18px] shrink-0 rounded border-neutral-300 text-accent-600 accent-accent-600;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
