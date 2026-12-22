@@ -616,6 +616,10 @@ async function seed() {
     await Model.init();
     await Model.collection.deleteMany({}); // native call: bypasses evidence delete guards for a reset only
   }
+  await populate();
+}
+
+async function populate() {
   const counts = {
     organisations: await insert(M.Organisation, organisations),
     projects: await insert(M.Project, projects),
@@ -632,7 +636,9 @@ async function seed() {
   console.log('[seed] done. Try acting as Daniel Reyes (P-1002, Project Lead) on PRJ-NG-201.');
 }
 
-seed()
+module.exports = { populate };
+
+if (require.main === module) seed()
   .catch((err) => {
     console.error('[seed] failed:', err);
     process.exitCode = 1;

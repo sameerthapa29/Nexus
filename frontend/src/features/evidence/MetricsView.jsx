@@ -25,7 +25,6 @@ const COLUMNS = [
   ['Median hours to confirm', (r) => r.specialistAllocation.medianHoursToConfirm],
 ];
 
-/** UC12: protected management metrics for Directors (BR09). */
 export default function MetricsView() {
   const m = useAsync(() => api.metrics(), []);
   if (m.loading) return <Loading />;

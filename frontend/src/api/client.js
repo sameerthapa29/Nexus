@@ -1,9 +1,4 @@
-/**
- * REST client for the Nexus IWebAPI.
- * The acting person (role switcher) travels in the x-person-id header. When Offline Mode is
- * on, every call fails fast as a network error so the UI behaves exactly as it would in the field.
- */
-const BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
+const BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 let actorId = null;
 let offline = false;

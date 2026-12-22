@@ -73,19 +73,12 @@ export function Card({ title, description, actions, children, className, bodyCla
   );
 }
 
-export function PageHeader({ title, description, actions, rules }) {
+export function PageHeader({ title, description, actions }) {
   return (
-    <div className="mb-5 flex flex-col gap-4 rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-4 shadow-card sm:p-6 lg:flex-row lg:items-center lg:justify-between">
+    <div className="mb-5 flex flex-col gap-4 border-b border-line py-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0">
         <h1 className="text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">{title}</h1>
         {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-600">{description}</p>}
-        {rules && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {rules.map((r) => (
-              <RuleChip key={r} rule={r} />
-            ))}
-          </div>
-        )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

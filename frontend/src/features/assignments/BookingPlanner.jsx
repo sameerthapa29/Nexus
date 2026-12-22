@@ -45,8 +45,7 @@ export default function BookingPlanner() {
     <div>
       <PageHeader
         title="Specialists"
-        description={`Bookings for ${s.project?.name || s.projectId}. Each is checked for experience, certification across the whole slot, availability and client acceptance.`}
-        rules={['BR05', 'BR06']}
+        description={`Bookings for ${s.project?.name || s.projectId}.`}
         actions={
           isLead && (
             <Button icon={Plus} onClick={() => setCreating(true)}>

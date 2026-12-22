@@ -49,8 +49,7 @@ export default function KnowledgeHub({ onGo }) {
     <div>
       <PageHeader
         title="Knowledge"
-        description="Search guidance and compare versions. You only see material you have permission to view."
-        rules={['BR02', 'BR03', 'BR04']}
+        description="Find a procedure or compare revisions."
         actions={
           canAuthor && (
             <Button icon={Plus} onClick={() => setComposer({ base: null })}>

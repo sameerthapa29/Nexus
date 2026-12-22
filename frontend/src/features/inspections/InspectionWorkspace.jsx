@@ -137,8 +137,7 @@ export default function InspectionWorkspace() {
     <div>
       <PageHeader
         title="Field inspections"
-        description="Capture against downloaded guidance, get the client representative's sign-off, and sync when you're back in coverage."
-        rules={['BR07', 'BR08']}
+        description="Record the inspection and collect a client signature. Offline reports sync when you reconnect."
       />
 
       <div className="mb-5 flex flex-col gap-3 rounded-xl border border-line bg-white p-4 shadow-card sm:flex-row sm:items-center">

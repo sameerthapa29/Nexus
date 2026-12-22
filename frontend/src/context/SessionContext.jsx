@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setActor, setOfflineMode } from '../api/client';
 
 const SessionContext = createContext(null);
@@ -21,6 +21,8 @@ const write = (key, value) => {
 
 export function SessionProvider({ children }) {
   const [persons, setPersons] = useState(() => read('nexus.persons', []));
+  const accessRequest = useRef(0);
+  const [directoryLoaded, setDirectoryLoaded] = useState(false);
   const [personsError, setPersonsError] = useState(null);
   const [personId, setPersonIdState] = useState(() => {
     const id = read('nexus.personId', '');
@@ -64,6 +66,7 @@ export function SessionProvider({ children }) {
     if (offline) return;
     try {
       const [p, o] = await Promise.all([api.persons(), api.organisations()]);
+      setDirectoryLoaded(true);
       setPersons(p.persons);
       setOrganisations(o.organisations);
       write('nexus.persons', p.persons);
@@ -79,6 +82,10 @@ export function SessionProvider({ children }) {
   }, [loadDirectory, refreshKey]);
 
   const setPersonId = useCallback((id) => {
+    accessRequest.current++;
+    setProjects([]);
+    setProjectIdState('');
+    setAccessError(null);
     setActor(id);
     write('nexus.personId', id);
     setPersonIdState(id);
@@ -87,13 +94,15 @@ export function SessionProvider({ children }) {
 
   const setProjectId = useCallback(
     (id) => {
+      accessRequest.current++;
+      setAccess(null);
+      setAccessError(null);
       setProjectIdState(id);
       if (personId) write(`nexus.project.${personId}`, id);
     },
     [personId]
   );
 
-  // Projects for the acting person (cached for offline use).
   useEffect(() => {
     if (!personId) {
       setProjects([]);
@@ -122,14 +131,20 @@ export function SessionProvider({ children }) {
         write(cacheKey, d.projects);
         choose(d.projects);
       })
-      .catch(() => active && setProjects(read(cacheKey, [])));
+      .catch(() => {
+        if (!active) return;
+        const cached = read(cacheKey, []);
+        setProjects(cached);
+        choose(cached);
+      });
     return () => {
       active = false;
     };
   }, [personId, offline, refreshKey]);
 
-  // BR01 access status for the selected project.
   const recheckAccess = useCallback(async () => {
+    const request = ++accessRequest.current;
+    setAccessLoading(false);
     if (!personId || !projectId) {
       setAccess(null);
       return;
@@ -142,14 +157,16 @@ export function SessionProvider({ children }) {
     setAccessLoading(true);
     try {
       const result = await api.checkAccess(projectId);
+      if (request !== accessRequest.current) return;
       setAccess(result);
       write(`nexus.access.${personId}.${projectId}`, result);
       setAccessError(null);
     } catch (err) {
+      if (request !== accessRequest.current) return;
       setAccessError(err);
       setAccess(null);
     } finally {
-      setAccessLoading(false);
+      if (request === accessRequest.current) setAccessLoading(false);
     }
   }, [personId, projectId, offline]);
 
@@ -164,6 +181,7 @@ export function SessionProvider({ children }) {
 
   const value = {
     persons,
+    directoryLoaded,
     personsError,
     person,
     personId,

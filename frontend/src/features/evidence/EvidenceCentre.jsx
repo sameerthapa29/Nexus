@@ -51,8 +51,7 @@ export default function EvidenceCentre() {
     <div>
       <PageHeader
         title="Evidence"
-        description="Time-stamped decisions, the append-only audit trail and what was known at any moment. Nothing here can be edited or back-dated."
-        rules={['BR09']}
+        description="Review decisions and check which records applied when an inspection was signed."
       />
       <Segmented className="mb-5" value={tab} onChange={setTab} options={tabs} />
       {tab === 'metrics' && <MetricsView />}

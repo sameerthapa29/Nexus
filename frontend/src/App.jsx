@@ -52,7 +52,6 @@ function Shell() {
   const tab = hashTab || DEFAULT_TAB[s.role] || 'knowledge';
   const Current = TABS.find((t) => t.id === tab).component;
 
-  // Switching person lands on the screen that role uses most; a deep link on first load wins.
   const lastPerson = useRef(s.personId);
   useEffect(() => {
     if (lastPerson.current === s.personId) return;
@@ -61,6 +60,8 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.personId, s.role]);
 
+  if (!s.personId) return <Welcome />;
+
   return (
     <div className="min-h-screen pb-24 md:pb-10 md:pl-60">
       <SideNav tabs={TABS} current={tab} onGo={go} />
@@ -68,58 +69,60 @@ function Shell() {
       <ContextBar />
       <StatusBanners onGo={go} />
       <main className="mx-auto max-w-6xl px-4 py-5 md:px-6 md:py-7">
-        {s.personId ? <Current key={`${s.personId}-${s.projectId}-${s.refreshKey}`} onGo={go} /> : <Welcome />}
+        <Current key={`${s.personId}-${s.projectId}-${s.refreshKey}`} onGo={go} />
       </main>
       <BottomNav tabs={TABS} current={tab} onGo={go} />
     </div>
   );
 }
 
-const SUGGESTED = {
-  'P-1002': 'Plan bookings, resolve the disputed K-12 inspection',
-  'P-1001': 'Capture offline, sign, sync and resend',
-  'P-1007': 'Protected region-level metrics',
-  'P-1006': 'Approval refused: conflict of interest',
-  'P-1003': 'Second approval releases v4',
-  'P-1011': 'Replacement awaiting fresh client acceptance',
-  'P-1004': 'Derive a variant around restricted sections',
-  'P-1010': 'Access needs verification (HR conflict)',
-  'P-1009': 'Denied: not on the client list',
-};
-
 function Welcome() {
   const s = useSession();
-  if (!s.persons.length) {
-    return s.personsError ? (
-      <Notice tone="offline" title="The directory could not be loaded">
-        Start the backend (<span className="mono">npm run dev</span> in <span className="mono">backend/</span>) and check <span className="mono">VITE_API_BASE_URL</span>.
-      </Notice>
-    ) : (
-      <Loading label="Loading people…" />
-    );
-  }
-  const byRole = ROLE_ORDER.map((role) => [role, s.persons.filter((p) => p.role === role)]).filter(([, list]) => list.length);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('');
+  const matches = s.persons.filter(p =>
+    (!filter || p.role === filter) &&
+    [p.name, p.organisationName, ROLE_LABELS[p.role], p.personId]
+      .join(' ').toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const roles = ROLE_ORDER.filter(role => s.persons.some(p => p.role === role));
+  const byRole = roles.map(role => [role, matches.filter(p => p.role === role)]).filter(([, list]) => list.length);
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-8">
-        <img src="/favicon.svg" alt="" className="mb-4 h-10 w-10" />
-        <h1 className="text-2xl font-semibold">Who are you working as today?</h1>
-        <p className="mt-1.5 max-w-xl text-sm text-neutral-500">
-          Identity is simulated for this release. Pick a person to see Nexus exactly as their role and project access allow. Every request is checked against the
-          business rules on the server.
-        </p>
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10">
+      <header className="border-b border-line pb-5">
+        <div className="flex items-center gap-3 font-semibold">
+          <img src="/favicon.svg" alt="" className="h-8 w-8" /> Asterion Nexus
+          <span className="ml-auto text-sm font-normal text-neutral-600">Demo accounts</span>
+        </div>
+        <h1 className="mt-7 text-2xl font-semibold">Staff directory</h1>
+        <p className="mt-1 text-sm text-neutral-600">Choose a person to see their projects and permissions.</p>
+      </header>
+      {s.offline && <button className="mt-4 underline" onClick={() => s.toggleOffline(false)} disabled={!s.browserOnline}>{s.browserOnline ? 'Go online' : 'Reconnect to refresh profiles'}</button>}
+      {s.personsError && <Notice tone="offline" title="Directory unavailable"><button className="underline" onClick={s.refresh}>Retry connection</button></Notice>}
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        <input type="search" className="input" aria-label="Search profiles" placeholder="Name, organisation or staff ID" value={query} onChange={e => setQuery(e.target.value)} />
+        <select aria-label="Filter by role" className="input sm:!w-56" value={filter} onChange={e => setFilter(e.target.value)}>
+          <option value="">All roles</option>
+          {roles.map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+        </select>
       </div>
+      <p className="my-4 text-sm text-neutral-600" role="status">
+        {matches.length} of {s.persons.length} profiles
+        {(filter || query) && <button className="ml-4 font-medium text-accent-700 underline" onClick={() => { setFilter(''); setQuery(''); }}>Clear filters</button>}
+      </p>
+      {!s.persons.length && !s.personsError && !s.offline && (s.directoryLoaded ? <Notice title="No profiles yet">Start the demo with npm start from the project folder.</Notice> : <Loading label="Loading profiles..." />)}
+      {!matches.length && !!s.persons.length && <p>No matching profiles. Try a different name or role.</p>}
       <div className="space-y-7">
         {byRole.map(([role, people]) => (
           <section key={role}>
             <h2 className="eyebrow mb-2.5">{ROLE_LABELS[role]}</h2>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-white">
               {people.map((p) => (
                 <button
                   key={p.personId}
                   type="button"
                   onClick={() => s.setPersonId(p.personId)}
-                  className="flex min-h-[64px] items-start gap-3 rounded-xl border border-line bg-white p-3.5 text-left shadow-card transition hover:border-accent-300 hover:shadow-pop focus:outline-none focus-visible:ring-4 focus-visible:ring-accent-500/20"
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-teal-50 focus-visible:outline-offset-[-3px]"
                 >
                   <Avatar name={p.name} />
                   <span className="min-w-0">
@@ -128,8 +131,8 @@ function Welcome() {
                       {p.organisationName}
                       {p.organisationType === 'PARTNER' ? ' · partner' : ''}
                     </span>
-                    {SUGGESTED[p.personId] && <span className="mt-1 block text-xs text-accent-700">{SUGGESTED[p.personId]}</span>}
                   </span>
+                  <span className="ml-auto font-mono text-xs text-neutral-500">{p.personId}</span>
                 </button>
               ))}
             </div>

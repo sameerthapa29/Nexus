@@ -6,7 +6,6 @@ import { useToast } from '../../components/Toast';
 import { useAction } from '../../lib/useAsync';
 import { Button, Checkbox, Drawer, Field, Mono, Notice, Pill, RuleChip, RuleNotice, cx } from '../../components/ui';
 
-/** UC03: submit a new resource, correction, translation or regional variant (BR02, BR04). */
 export default function ComposerDrawer({ open, base, onClose, onDone }) {
   // The submit button lives in the drawer footer and targets the form by id.
   const [meta, setMeta] = useState({ busy: false, draft: false });

@@ -6,7 +6,6 @@ import { useToast } from '../../components/Toast';
 import { useAction } from '../../lib/useAsync';
 import { Button, Field, Modal, Mono, Notice, Pill, RuleChip, RuleNotice, StatusPill } from '../../components/ui';
 
-/** UC05: assess the impact of withdrawing an owner's contributions, then request or decide (BR04). */
 export default function WithdrawalModal({ open, version, onClose, onDone }) {
   const s = useSession();
   const toast = useToast();

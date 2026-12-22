@@ -1,0 +1,9 @@
+{
+  "name": "asterion-nexus",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix backend && npm ci --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "start": "npm run build && node backend/demo.js"
+  }
+}

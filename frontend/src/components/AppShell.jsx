@@ -14,7 +14,7 @@ export function SideNav({ tabs, current, onGo }) {
         <img src="/favicon.svg" alt="" className="h-7 w-7" />
         <div className="leading-tight">
           <div className="text-[15px] font-semibold text-white">Asterion Nexus</div>
-          <div className="text-[11px] text-slate-300">Knowledge · Experts · Field</div>
+          <div className="text-[11px] text-slate-300">Engineering projects</div>
         </div>
       </a>
       <nav className="flex-1 space-y-1.5 px-3" aria-label="Sections">
@@ -138,7 +138,7 @@ function PersonSelect({ id, className }) {
   }, [s.persons]);
   return (
     <select id={id} className={cx('input pr-8', className)} value={s.personId} onChange={(e) => s.setPersonId(e.target.value)}>
-      <option value="">Choose a person…</option>
+      <option value="">Back to staff directory</option>
       {grouped.map(([role, people]) => (
         <optgroup key={role} label={ROLE_LABELS[role] || role}>
           {people.map((p) => (
@@ -222,7 +222,7 @@ export function MobileHeader() {
         </button>
         <OfflineToggle compact />
       </div>
-      <Modal open={open} onClose={() => setOpen(false)} title="Working context" description="Identity is simulated. Every request is still checked against BR01.">
+      <Modal open={open} onClose={() => setOpen(false)} title="Working context" description="Choose a demo account and project.">
         <div className="space-y-4">
           <div>
             <label className="label" htmlFor="m-person">

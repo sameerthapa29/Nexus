@@ -30,8 +30,7 @@ export default function AccessCentre() {
     <div>
       <PageHeader
         title="Access"
-        description="Your authority on each project, worked out from HR, the project system and the client's authorised-personnel list."
-        rules={['BR01']}
+        description="Check project membership and client approval against HR records."
       />
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]">
         <div className="space-y-5">
