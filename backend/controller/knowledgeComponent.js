@@ -26,7 +26,23 @@ function currentStatus(v) {
   return v.status === 'DRAFT' && ['REJECTED', 'CHANGES_REQUESTED'].includes(last) ? last : v.status;
 }
 
+// Older servers resubmitted unchanged drafts without starting a fresh review round.
+function separateLegacyReviews(v) {
+  if (v.status !== 'IN_REVIEW' || !v.reviews.length) return;
+  const submission = v.statusHistory.at(-1);
+  if (submission?.status !== 'IN_REVIEW') return;
+  const earlier = v.reviews.filter(r => r.reviewedAt < submission.at);
+  if (!earlier.some(r => ['REJECTED', 'CHANGES_REQUESTED'].includes(r.outcome))) return;
+  v.previousSubmissions ??= [];
+  v.previousSubmissions.push({
+    title: v.title, content: v.content, applicability: v.applicability,
+    reviews: earlier, archivedAt: submission.at,
+  });
+  v.reviews = v.reviews.filter(r => r.reviewedAt >= submission.at);
+}
+
 function decorate(v) {
+  separateLegacyReviews(v);
   return {
     ...v,
     status: currentStatus(v),
@@ -289,6 +305,7 @@ async function recordReview(actor, versionId, { outcome, reviewedVersionId, roun
   }
   const { version } = await visibleVersion(actor, versionId);
   if (version.status !== 'IN_REVIEW') fail(409, 'NOT_IN_REVIEW', `Version is ${version.status}; only IN_REVIEW versions can be reviewed.`, { rule: 'BR03' });
+  separateLegacyReviews(version);
   if (round !== (version.previousSubmissions?.length ?? 0)) fail(409, 'STALE_REVIEW', 'This submission changed. Reopen it and review the latest copy.');
   if (version.authorId === actor.personId) {
     fail(403, 'SELF_APPROVAL', 'Authors cannot review their own version.', { rule: 'BR03' });

@@ -40,6 +40,19 @@ test('returned drafts keep their ID, archive feedback and require fresh approval
     ...original, revision: requested.__v, content: 'Added readings',
   });
   assert.equal(resubmitted.previousSubmissions[0].reviews[0].notes, 'Add readings');
+  const old = await call(author, '', original, 201);
+  const oldPath = '/' + old.versionId;
+  await call(reviewer, oldPath + '/reviews', { reviewedVersionId: old.versionId, outcome: 'REJECTED' }, 201);
+  await ResourceVersion.collection.updateOne({ versionId: old.versionId }, {
+    $set: { status: 'IN_REVIEW' },
+    $push: { statusHistory: { status: 'IN_REVIEW', at: new Date(), by: author } },
+  });
+  const again = await call(reviewer, oldPath);
+  assert.equal(again.reviews.length, 0);
+  assert.equal(again.previousSubmissions[0].reviews[0].outcome, 'REJECTED');
+  await call(reviewer, oldPath + '/reviews', { reviewedVersionId: old.versionId, outcome: 'REJECTED', round: 1 }, 201);
+  const filtered = await call(author, '?status=REJECTED');
+  assert.ok(filtered.results.some(row => row.versionId === old.versionId));
   const v = await call(author, '', { ...original, requiredApprovals: 2 }, 201);
   const path = '/' + v.versionId;
   const review = (who, outcome, round, expected = 201) => call(who, path + '/reviews', {
