@@ -25,7 +25,7 @@ function updatedPaths(update) {
 }
 
 /** Reject query updates that touch any protected path. */
-function protectPaths(schema, protectedPaths, { code, message, rule }) {
+function protectPaths(schema, protectedPaths, { code, message, rule, allowSave }) {
   const ops = ['updateOne', 'updateMany', 'findOneAndUpdate', 'replaceOne', 'findOneAndReplace'];
   schema.pre(ops, function guard(next) {
     const touched = updatedPaths(this.getUpdate()).filter((p) => protectedPaths === '*' || protectedPaths.includes(p));
@@ -35,7 +35,7 @@ function protectPaths(schema, protectedPaths, { code, message, rule }) {
   schema.pre('save', function guardSave(next) {
     if (this.isNew) return next();
     const fields = protectedPaths === '*' ? Object.keys(schema.paths) : protectedPaths;
-    const touched = fields.filter((p) => p !== '_id' && p !== '__v' && this.isModified(p));
+    const touched = fields.filter((p) => p !== '_id' && p !== '__v' && this.isModified(p) && !allowSave?.(this, p));
     if (touched.length) return next(ruleError(409, code, `${message} (${touched.join(', ')})`, rule));
     return next();
   });

@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 const { protectPaths } = require('./_guards');
 
-const VERSION_STATUSES = ['DRAFT', 'IN_REVIEW', 'APPROVED', 'WITHDRAWN', 'SUPERSEDED'];
+const EDITABLE = ['DRAFT', 'REJECTED', 'CHANGES_REQUESTED'];
+const VERSION_STATUSES = [...EDITABLE, 'IN_REVIEW', 'APPROVED', 'WITHDRAWN', 'SUPERSEDED'];
 const REVIEW_OUTCOMES = ['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'];
 
 /** Contribution: who owns a section and under what reuse terms (BR04). */
@@ -48,17 +49,25 @@ const statusChangeSchema = new mongoose.Schema(
 const resourceVersionSchema = new mongoose.Schema(
   {
     resourceId: { type: String, required: true, index: true, immutable: true },
-    title: { type: String, required: true, trim: true, immutable: true },
+    title: { type: String, required: true, trim: true },
     versionId: { type: String, required: true, unique: true, immutable: true }, // BR02
     versionNumber: { type: Number, required: true, immutable: true },
     variant: { type: String, default: 'BASE', trim: true, immutable: true },
-    applicability: { type: String, default: '', immutable: true },
+    applicability: { type: String, default: '' },
     status: { type: String, enum: VERSION_STATUSES, default: 'DRAFT', index: true },
     restrictedClient: { type: String, default: null, immutable: true },
     projectId: { type: String, default: null },
     authorId: { type: String, required: true, immutable: true },
     basedOnVersionId: { type: String, default: null, immutable: true },
-    content: { type: String, required: true, immutable: true }, // corrections are new versions (BR02)
+    content: { type: String, required: true },
+    previousSubmissions: [{
+      _id: false,
+      title: String,
+      applicability: String,
+      content: String,
+      reviews: [reviewSchema],
+      archivedAt: Date,
+    }],
     contributions: { type: [contributionSchema], default: [] },
     reviews: { type: [reviewSchema], default: [] },
     requiredApprovals: { type: Number, min: 1, max: 5, default: 1 },
@@ -72,10 +81,23 @@ const resourceVersionSchema = new mongoose.Schema(
 
 resourceVersionSchema.index({ resourceId: 1, versionNumber: 1 }, { unique: true });
 
+function rememberStatus(doc) {
+  doc.$locals.savedStatus = doc.status;
+}
+resourceVersionSchema.post('init', rememberStatus);
+resourceVersionSchema.post('save', rememberStatus);
+resourceVersionSchema.statics.editableStatuses = EDITABLE;
+
 protectPaths(
   resourceVersionSchema,
   ['resourceId', 'title', 'versionId', 'versionNumber', 'variant', 'applicability', 'content', 'authorId', 'basedOnVersionId', 'restrictedClient'],
-  { code: 'VERSION_CONTENT_IMMUTABLE', message: 'Published version content is immutable; submit a new version instead', rule: 'BR02' }
+  {
+    code: 'VERSION_CONTENT_IMMUTABLE',
+    message: 'Only unpublished drafts can be edited',
+    rule: 'BR02',
+    allowSave: (doc, field) => EDITABLE.includes(doc.$locals.savedStatus) && !doc.approvedAt &&
+      ['title', 'applicability', 'content'].includes(field),
+  }
 );
 
 /** Status of a version at a past moment (point-in-time evidence). */

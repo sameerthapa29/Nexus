@@ -10,6 +10,7 @@ router.post('/versions', requireRole('KNOWLEDGE_AUTHOR', 'KNOWLEDGE_STEWARD'), h
 router.get('/versions/:versionId', h.getVersion);
 router.get('/versions/:versionId/status', h.versionStatus);
 router.get('/versions/:versionId/projects', h.projectsUsing);
+router.post('/versions/:versionId/draft', requireRole('KNOWLEDGE_AUTHOR', 'KNOWLEDGE_STEWARD'), h.saveDraft);
 router.post('/versions/:versionId/submit', requireRole('KNOWLEDGE_AUTHOR', 'KNOWLEDGE_STEWARD'), h.submitDraft);
 router.post('/versions/:versionId/reviews', requireRole('KNOWLEDGE_REVIEWER', 'KNOWLEDGE_STEWARD'), h.review);
 router.get('/resources/:resourceId/history', h.history);

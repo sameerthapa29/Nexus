@@ -12,6 +12,8 @@ const STATUSES = [
   { value: 'APPROVED', label: 'Approved' },
   { value: 'IN_REVIEW', label: 'In review' },
   { value: 'DRAFT', label: 'Draft' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'CHANGES_REQUESTED', label: 'Changes requested' },
   { value: 'SUPERSEDED', label: 'Superseded' },
   { value: 'WITHDRAWN', label: 'Withdrawn' },
 ];

@@ -28,7 +28,7 @@ import WithdrawalModal from './WithdrawalModal';
 
 export function UsagePill({ v }) {
   if (v.usableForNewWork) return <Pill tone="success">Usable for new work</Pill>;
-  if (['DRAFT', 'IN_REVIEW'].includes(v.status)) return <Pill tone="accent">Not yet approved</Pill>;
+  if (['DRAFT', 'IN_REVIEW', 'REJECTED', 'CHANGES_REQUESTED'].includes(v.status)) return <Pill tone="accent">Not yet approved</Pill>;
   return <Pill tone="neutral" title="Kept as evidence of past work, but not for new work (BR04)">Evidence only</Pill>;
 }
 
@@ -57,6 +57,7 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const draftAction = useAction();
+  const [edit, setEdit] = useState(null);
 
   if (detail.loading) return <Loading />;
   if (detail.error) return <RuleNotice error={detail.error} />;
@@ -69,10 +70,16 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
     history.reload();
     onChanged();
   };
-  const submitDraft = async () => {
-    const r = await draftAction.run(() => api.submitDraft(v.versionId));
+  const previous = v.previousSubmissions || [];
+  const returned = ['REJECTED', 'CHANGES_REQUESTED'].includes(v.status);
+  const canEdit = canAuthor && v.authorId === s.personId && (returned || v.status === 'DRAFT');
+  const feedback = (returned ? v : previous.at(-1))?.reviews.at(-1);
+  const draft = { title: v.title, content: v.content, applicability: v.applicability || '', revision: v.__v ?? 0 };
+  const save = async (submit) => {
+    const r = await draftAction.run(() => api.updateDraft(v.versionId, edit || draft, submit));
     if (r) {
-      toast.push(`${v.versionId} is now waiting for review.`, { title: 'Submitted for review' });
+      toast.push(v.versionId, { title: submit ? 'Submitted for review' : 'Draft saved' });
+      setEdit(null);
       refresh();
     }
   };
@@ -97,19 +104,48 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
         </div>
       </div>
 
-      {(canAuthor || canReview) && (
+      {canEdit && feedback && (
+        <Notice tone="warning" title={`Feedback from ${s.personName(feedback.reviewerId)}`}>
+          {feedback.notes || 'No comments provided.'}
+        </Notice>
+      )}
+      {edit && (
+        <div className="space-y-4">
+          <Field label="Title">
+            <input className="input" value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} />
+          </Field>
+          <Field label="Applicability" optional>
+            <input className="input" value={edit.applicability} onChange={e => setEdit({ ...edit, applicability: e.target.value })} />
+          </Field>
+          <Field label="Content">
+            <textarea rows={10} className="input" value={edit.content} onChange={e => setEdit({ ...edit, content: e.target.value })} />
+          </Field>
+          {returned && <p className="text-sm">Saving keeps the previous copy and feedback in Reviews. Approvals start over.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button icon={Send} loading={draftAction.busy} onClick={() => save(true)}>
+              {returned || previous.length ? 'Resubmit for review' : 'Submit for review'}
+            </Button>
+            <Button variant="secondary" disabled={draftAction.busy} onClick={() => save(false)}>Save draft</Button>
+            <Button variant="ghost" disabled={draftAction.busy} onClick={() => { setEdit(null); draftAction.reset(); }}>Cancel</Button>
+          </div>
+        </div>
+      )}
+      {!edit && (canAuthor || canReview) && (
         <div className="flex flex-wrap gap-2">
           {canReview && v.status === 'IN_REVIEW' && (
             <Button icon={FileSignature} onClick={() => setReviewOpen(true)}>
               Record review
             </Button>
           )}
-          {canAuthor && v.status === 'DRAFT' && (
-            <Button icon={Send} loading={draftAction.busy} onClick={submitDraft}>
+          {canEdit && (
+            <Button onClick={() => setEdit(draft)}>{returned ? 'Edit & resubmit' : 'Edit draft'}</Button>
+          )}
+          {canAuthor && v.status === 'DRAFT' && (canEdit || s.role === 'KNOWLEDGE_STEWARD') && (
+            <Button icon={Send} loading={draftAction.busy} onClick={() => save(true)}>
               Submit for review
             </Button>
           )}
-          {canAuthor && v.status !== 'WITHDRAWN' && (
+          {canAuthor && v.status === 'APPROVED' && (
             <Button variant="secondary" icon={GitBranch} onClick={() => onDerive(v)}>
               Derive revision or variant
             </Button>
@@ -133,7 +169,7 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
         options={[
           { value: 'overview', label: 'Overview' },
           { value: 'contributions', label: 'Contributions', count: v.contributions.length },
-          { value: 'reviews', label: 'Reviews', count: v.reviews.length },
+          { value: 'reviews', label: 'Reviews', count: previous.reduce((n, p) => n + p.reviews.length, v.reviews.length) },
           { value: 'history', label: 'History' },
         ]}
       />
@@ -220,6 +256,18 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
           <p className="flex flex-wrap items-center gap-2 text-sm text-neutral-500">
             Each decision applies to the exact version named. <RuleChip rule="BR03" />
           </p>
+          {previous.map((copy, i) => (
+            <details key={i} className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer">Earlier submission {i + 1} · {copy.title}</summary>
+              <p className="my-2 text-sm">{copy.applicability}</p>
+              <p className="whitespace-pre-wrap">{copy.content}</p>
+              {copy.reviews.map(r => (
+                <p key={r.reviewerId} className="mt-3 text-sm">
+                  <StatusPill status={r.outcome} /> {s.personName(r.reviewerId)} · {fmtDateTime(r.reviewedAt)} {r.notes}
+                </p>
+              ))}
+            </details>
+          ))}
           {v.reviews.length ? (
             <ul className="space-y-2">
               {v.reviews.map((r) => (
@@ -237,7 +285,7 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
               ))}
             </ul>
           ) : (
-            <Empty title="No review decisions yet" />
+            <Empty title="No decisions on the current submission" />
           )}
         </div>
       )}
@@ -330,12 +378,12 @@ function ReviewModal({ open, version, onClose, onDone }) {
   const alreadyReviewed = version.reviews.some((r) => r.reviewerId === s.personId);
 
   const submit = async () => {
-    const d = await action.run(() => api.review(version.versionId, { outcome, notes, reviewedVersionId: version.versionId }));
+    const d = await action.run(() => api.review(version.versionId, { outcome, notes, reviewedVersionId: version.versionId, round: version.previousSubmissions.length }));
     if (!d) return;
     toast.push(
       d.released
         ? `${version.versionId} is approved and released${d.superseded.length ? `. ${d.superseded.join(', ')} superseded.` : '.'}`
-        : `Recorded. ${d.approvalsRecorded} of ${d.approvalsRequired} approvals so far.`,
+        : outcome === 'APPROVED' ? `Recorded. ${d.approvalsRecorded} of ${d.approvalsRequired} approvals so far.` : 'Returned to the author for editing.',
       { title: d.released ? 'Version released' : 'Review recorded' }
     );
     setNotes('');

@@ -21,9 +21,15 @@ function usableForNewWork(version) {
   return version.status === 'APPROVED' && !(version.contributions || []).some((c) => c.withdrawn);
 }
 
+function currentStatus(v) {
+  const last = v.reviews.at(-1)?.outcome;
+  return v.status === 'DRAFT' && ['REJECTED', 'CHANGES_REQUESTED'].includes(last) ? last : v.status;
+}
+
 function decorate(v) {
   return {
     ...v,
+    status: currentStatus(v),
     approvals: approvalsOf(v),
     usableForNewWork: usableForNewWork(v),
     hasRestrictedReuse: (v.contributions || []).some((c) => c.restrictedReuse),
@@ -52,7 +58,7 @@ async function getVersionStatus(versionId, at = null) {
     resourceId: v.resourceId,
     title: v.title,
     variant: v.variant,
-    status: v.status,
+    status: currentStatus(v),
     statusAt: at ? ResourceVersion.statusAt(v, at) : null,
     at: at || null,
     restrictedClient: v.restrictedClient,
@@ -67,14 +73,14 @@ async function searchVersions(actor, { q, variant, status, resourceId } = {}) {
     filter.$or = [{ title: rx }, { resourceId: rx }, { versionId: rx }, { applicability: rx }, { content: rx }, { variant: rx }];
   }
   if (variant) filter.variant = variant;
-  if (status) filter.status = status;
+  if (status) filter.status = ResourceVersion.editableStatuses.includes(status) ? { $in: [status, 'DRAFT'] } : status;
   if (resourceId) filter.resourceId = resourceId;
   const [versions, scope] = await Promise.all([
-    ResourceVersion.find(filter).sort({ resourceId: 1, versionNumber: -1 }).lean(),
+    ResourceVersion.find(filter).select('-previousSubmissions').sort({ resourceId: 1, versionNumber: -1 }).lean(),
     IAccess.clientScope(actor.personId),
   ]);
   // Hidden versions are dropped silently: no counts, no titles (BR01).
-  const visible = versions.filter((v) => !v.restrictedClient || scope.has(v.restrictedClient));
+  const visible = versions.filter(v => (!status || currentStatus(v) === status) && (!v.restrictedClient || scope.has(v.restrictedClient)));
   const variants = [...new Set(visible.map((v) => v.variant))].sort();
   return { results: visible.map(decorate), variants };
 }
@@ -227,20 +233,48 @@ async function submitVersion(actor, body) {
   return fail(409, 'VERSION_ID_CONFLICT', 'Could not allocate a unique version identifier; please retry.', { rule: 'BR02' });
 }
 
-async function submitDraftForReview(actor, versionId) {
+async function updateDraft(actor, versionId, body, submit) {
   const { version } = await visibleVersion(actor, versionId);
   if (version.authorId !== actor.personId && actor.role !== 'KNOWLEDGE_STEWARD') {
-    fail(403, 'NOT_AUTHOR', 'Only the author or a steward can submit this draft.', { rule: 'BR03' });
+    fail(403, 'NOT_AUTHOR', 'Only the author or a steward can edit this draft.', { rule: 'BR03' });
   }
-  if (version.status !== 'DRAFT') fail(409, 'NOT_DRAFT', `Version is ${version.status}; only drafts can be submitted for review.`);
-  version.status = 'IN_REVIEW';
-  version.statusHistory.push({ status: 'IN_REVIEW', at: new Date(), by: actor.personId, note: 'Submitted for review' });
+  if (!ResourceVersion.editableStatuses.includes(version.status) || version.approvedAt) {
+    fail(409, 'NOT_DRAFT', 'Only drafts and returned submissions can be edited.');
+  }
+  const unchanged = submit && currentStatus(version) === 'DRAFT' && !Object.keys(body || {}).length;
+  if (unchanged) body = version;
+  if (!unchanged && body?.revision !== (version.__v ?? 0)) fail(409, 'STALE_DRAFT', 'This draft changed. Reopen it before saving.');
+  if (actor.personId !== version.authorId && (!submit || currentStatus(version) !== 'DRAFT' ||
+      ['title', 'content', 'applicability'].some(key => body[key] !== version[key]))) {
+    fail(403, 'NOT_AUTHOR', 'Only the author can change the draft.');
+  }
+  if (version.projectId) {
+    const access = await IAccess.checkAccess(actor.personId, version.projectId, { purpose: 'submit-version' });
+    if (access.accessStatus !== 'PERMITTED') fail(403, 'ACCESS_DENIED', access.reasons.join(' '));
+  }
+  const { title, content, applicability } = body;
+  if (![title, content, applicability].every(v => typeof v === 'string') || !title.trim() || !content.trim()) {
+    fail(400, 'INVALID_DRAFT', 'Enter a title and content.');
+  }
+  const now = new Date();
+  if (version.reviews.length) {
+    version.previousSubmissions.push({
+      title: version.title, content: version.content, applicability: version.applicability,
+      reviews: version.toObject().reviews, archivedAt: now,
+    });
+    version.reviews = [];
+  }
+  version.title = title.trim();
+  version.content = content;
+  version.applicability = applicability.trim();
+  version.status = submit ? 'IN_REVIEW' : 'DRAFT';
+  version.statusHistory.push({ status: version.status, at: now, by: actor.personId, note: submit ? 'Submitted for review' : 'Draft saved' });
   await version.save();
-  await recordEvent({ actorId: actor.personId, action: 'VERSION_SUBMITTED_FOR_REVIEW', subjectId: versionId, projectId: version.projectId });
+  await recordEvent({ actorId: actor.personId, action: submit ? 'VERSION_SUBMITTED_FOR_REVIEW' : 'DRAFT_UPDATED', subjectId: versionId, projectId: version.projectId });
   return decorate(version.toObject());
 }
 
-async function recordReview(actor, versionId, { outcome, reviewedVersionId, notes = '' } = {}) {
+async function recordReview(actor, versionId, { outcome, reviewedVersionId, round = 0, notes = '' } = {}) {
   if (!['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'].includes(outcome)) {
     fail(400, 'INVALID_OUTCOME', 'outcome must be APPROVED, REJECTED or CHANGES_REQUESTED.');
   }
@@ -254,6 +288,7 @@ async function recordReview(actor, versionId, { outcome, reviewedVersionId, note
   }
   const { version } = await visibleVersion(actor, versionId);
   if (version.status !== 'IN_REVIEW') fail(409, 'NOT_IN_REVIEW', `Version is ${version.status}; only IN_REVIEW versions can be reviewed.`, { rule: 'BR03' });
+  if (round !== version.previousSubmissions.length) fail(409, 'STALE_REVIEW', 'This submission changed. Reopen it and review the latest copy.');
   if (version.authorId === actor.personId) {
     fail(403, 'SELF_APPROVAL', 'Authors cannot review their own version.', { rule: 'BR03' });
   }
@@ -280,8 +315,8 @@ async function recordReview(actor, versionId, { outcome, reviewedVersionId, note
       version.statusHistory.push({ status: 'APPROVED', at: now, by: actor.personId, note: `${approvalsOf(version)} approval(s) recorded` });
     }
   } else {
-    version.status = 'DRAFT';
-    version.statusHistory.push({ status: 'DRAFT', at: now, by: actor.personId, note: `Review outcome ${outcome}` });
+    version.status = outcome;
+    version.statusHistory.push({ status: outcome, at: now, by: actor.personId, note: notes });
   }
   await version.save(); // optimistic concurrency guards simultaneous reviews
 
@@ -366,7 +401,7 @@ async function withdrawalImpact(actor, resourceId, ownerOrganisationId) {
       versionId: v.versionId,
       variant: v.variant,
       status: v.status,
-      willBecome: ['APPROVED', 'IN_REVIEW', 'DRAFT'].includes(v.status) ? 'WITHDRAWN' : v.status,
+      willBecome: ['APPROVED', 'IN_REVIEW', ...ResourceVersion.editableStatuses].includes(v.status) ? 'WITHDRAWN' : v.status,
       sections: v.contributions.filter((c) => c.ownerOrganisationId === ownerOrganisationId).map((c) => c.section || c.contributionId),
     })),
     retainedEvidence: inspections
@@ -419,7 +454,7 @@ async function decideWithdrawal(actor, { resourceId, ownerOrganisationId, reason
         c.permissionStatus = 'REVOKED';
       }
     }
-    if (['APPROVED', 'IN_REVIEW', 'DRAFT'].includes(v.status)) {
+    if (['APPROVED', 'IN_REVIEW', ...ResourceVersion.editableStatuses].includes(v.status)) {
       v.status = 'WITHDRAWN';
       v.withdrawalReason = reason;
       v.statusHistory.push({ status: 'WITHDRAWN', at: now, by: actor.personId, note: `Contribution of ${ownerOrganisationId} withdrawn: ${reason}` });
@@ -461,7 +496,8 @@ const handlers = {
   }),
   history: asyncHandler(async (req, res) => res.json(await resourceHistory(req.actor, req.params.resourceId))),
   submit: asyncHandler(async (req, res) => res.status(201).json(await submitVersion(req.actor, req.body))),
-  submitDraft: asyncHandler(async (req, res) => res.json({ version: await submitDraftForReview(req.actor, req.params.versionId) })),
+  saveDraft: asyncHandler(async (req, res) => res.json({ version: await updateDraft(req.actor, req.params.versionId, req.body, false) })),
+  submitDraft: asyncHandler(async (req, res) => res.json({ version: await updateDraft(req.actor, req.params.versionId, req.body, true) })),
   review: asyncHandler(async (req, res) => res.status(201).json(await recordReview(req.actor, req.params.versionId, req.body))),
   impact: asyncHandler(async (req, res) => {
     const { resourceId, ownerOrganisationId } = req.query;
