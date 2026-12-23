@@ -340,7 +340,7 @@ function VersionBody({ versionId, onSelect, onDerive, onChanged }) {
         </div>
       )}
 
-      <ReviewModal open={reviewOpen} version={v} onClose={() => setReviewOpen(false)} onDone={refresh} />
+      <ReviewModal open={reviewOpen} version={v} round={previous.length} onClose={() => setReviewOpen(false)} onDone={refresh} />
       <WithdrawalModal open={withdrawOpen} version={v} onClose={() => setWithdrawOpen(false)} onDone={refresh} />
     </div>
   );
@@ -365,7 +365,7 @@ function ApprovalProgress({ approvals, required }) {
   );
 }
 
-function ReviewModal({ open, version, onClose, onDone }) {
+function ReviewModal({ open, version, round, onClose, onDone }) {
   const s = useSession();
   const toast = useToast();
   const [outcome, setOutcome] = useState('APPROVED');
@@ -378,7 +378,9 @@ function ReviewModal({ open, version, onClose, onDone }) {
   const alreadyReviewed = version.reviews.some((r) => r.reviewerId === s.personId);
 
   const submit = async () => {
-    const d = await action.run(() => api.review(version.versionId, { outcome, notes, reviewedVersionId: version.versionId, round: version.previousSubmissions.length }));
+    const d = await action.run(() => api.review(version.versionId, {
+      outcome, notes, reviewedVersionId: version.versionId, round,
+    }));
     if (!d) return;
     toast.push(
       d.released

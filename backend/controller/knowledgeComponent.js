@@ -258,6 +258,7 @@ async function updateDraft(actor, versionId, body, submit) {
   }
   const now = new Date();
   if (version.reviews.length) {
+    version.previousSubmissions ??= [];
     version.previousSubmissions.push({
       title: version.title, content: version.content, applicability: version.applicability,
       reviews: version.toObject().reviews, archivedAt: now,
@@ -288,7 +289,7 @@ async function recordReview(actor, versionId, { outcome, reviewedVersionId, roun
   }
   const { version } = await visibleVersion(actor, versionId);
   if (version.status !== 'IN_REVIEW') fail(409, 'NOT_IN_REVIEW', `Version is ${version.status}; only IN_REVIEW versions can be reviewed.`, { rule: 'BR03' });
-  if (round !== version.previousSubmissions.length) fail(409, 'STALE_REVIEW', 'This submission changed. Reopen it and review the latest copy.');
+  if (round !== (version.previousSubmissions?.length ?? 0)) fail(409, 'STALE_REVIEW', 'This submission changed. Reopen it and review the latest copy.');
   if (version.authorId === actor.personId) {
     fail(403, 'SELF_APPROVAL', 'Authors cannot review their own version.', { rule: 'BR03' });
   }
